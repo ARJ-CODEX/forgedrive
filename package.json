@@ -1,0 +1,89 @@
+{
+  "name": "forgedrive",
+  "version": "1.0.2",
+  "private": true,
+  "description": "FORGE Drive by A.R.J: Linux disk and partition manager with preview-first format, label, check and repair, grow, create and delete partitions, partition cloning, disk images with SHA-256, secure wipe, SMART health, mount control, benchmark, audit log and report export. Competitor paid features free.",
+  "homepage": "https://github.com/ARJ-CODEX",
+  "author": "A.R.J",
+  "main": "main.js",
+  "desktopName": "FORGEDrive",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.mjs",
+    "coverage": "node --experimental-test-coverage --test tests/*.test.mjs",
+    "dist:linux": "electron-builder --linux AppImage deb --x64"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.arj.forgedrive",
+    "productName": "FORGE Drive",
+    "asar": true,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "core.js",
+      "back-law.js",
+      "index.html",
+      "style.css",
+      "app.js",
+      "guide.js",
+      "icon-192.png",
+      "icon-512.png",
+      "LICENSE",
+      "GUIDE.md"
+    ],
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "System",
+      "icon": "icon-512.png",
+      "artifactName": "FORGE-Drive-${version}-linux-${arch}.${ext}",
+      "maintainer": "A.R.J <ARJ-CODEX@users.noreply.github.com>",
+      "synopsis": "Disk and partition manager by A.R.J.",
+      "description": "FORGE Drive by A.R.J: preview-first Linux disk and partition manager. Format, label, check and repair filesystems, grow, create and delete partitions, clone partitions, create and restore disk images with SHA-256, securely wipe, read SMART health, mount removable media, benchmark, and export reports. System and mounted partitions are never modified. https://github.com/ARJ-CODEX",
+      "desktop": {
+        "entry": {
+          "Name": "FORGE Drive",
+          "Comment": "Disk and partition manager by A.R.J",
+          "Categories": "System;Filesystem;",
+          "Keywords": "disk;partition;format;clone;image;wipe;smart;ubuntu;",
+          "StartupWMClass": "FORGE Drive"
+        }
+      },
+      "syncDesktopName": true
+    },
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libdrm2",
+        "libgbm1",
+        "libasound2"
+      ],
+      "compression": "gz"
+    }
+  }
+}
