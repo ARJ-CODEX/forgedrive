@@ -99,6 +99,6 @@ test('R: renderer progress is a real fraction, listener freed in finally', () =>
   const app = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   assert.match(app, /p\.bytes \/ plan\.size/);
   assert.ok(!app.includes("scaleX(0.55)'"));
-  assert.match(app, /finally \{ off\(\); state\.busy = false; \}/);
+  assert.match(app, /finally \{ off\(\); state\.busy = false; reportExitState\(\); \}/);
   assert.match(app, /Escape/);
 });

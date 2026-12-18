@@ -186,9 +186,11 @@ function buildPlan(disks, kind, devicePath, opts = {}) {
       title: `Create ${human(bytes)} partition on ${disk.path}`,
       detail: `A new Linux partition of ${human(bytes)} will be added in the free space of ${disk.path}. Existing partitions are not moved or resized.`,
       argv: ['sfdisk', '--append', disk.path],
+      thenSteps: [['partprobe', disk.path], ['udevadm', 'settle']],
+      verifyAfter: { type: 'partition-count-greater', diskPath: disk.path, count: disk.partitions.length },
       stdin: `${Math.floor(gap.start / disk.sectorSize)},${Math.floor(bytes / disk.sectorSize)},L\n`,
       expect: { diskSize: disk.size, serial: disk.serial, model: disk.model,
-        layout: layoutOf(disk) } } };
+        layout: layoutOf(disk), model: disk.model, diskSize: disk.size } } };
   }
   if (kind === 'mount' || kind === 'unmount') {
     const found = findPartition(disks, devicePath);
@@ -200,7 +202,7 @@ function buildPlan(disks, kind, devicePath, opts = {}) {
       title: (kind === 'mount' ? 'Mount ' : 'Unmount ') + devicePath,
       detail: 'Handled by udisksctl with your normal desktop permissions.',
       argv: ['udisksctl', kind, '-b', devicePath], privileged: false,
-      expect: { size: found.part.size, fstype: found.part.fstype } } };
+      expect: identityOf(found.disk, found.part) } };
   }
   const guard = destructiveGuard(disks, devicePath);
   if (guard) return { ok: false, error: guard };
@@ -264,6 +266,8 @@ function buildPlan(disks, kind, devicePath, opts = {}) {
         title: `Delete partition ${devicePath}`,
         detail: `Partition ${devicePath} (${human(part.size)}) will be removed from the partition table of ${disk.path}. Its data becomes inaccessible. Other partitions are not moved.`,
         argv: ['sfdisk', '--delete', disk.path, String(num)],
+        thenSteps: [['partprobe', disk.path], ['udevadm', 'settle']],
+        verifyAfter: { type: 'partition-absent', devicePath },
         expect: { ...expect, layout: layoutOf(disk) } } };
     }
     case 'grow': {
@@ -280,7 +284,8 @@ function buildPlan(disks, kind, devicePath, opts = {}) {
         detail: 'The partition is extended to fill the free space after it, then the filesystem is grown to match. Data is kept, but back up important files first.',
         argv: ['sfdisk', '-N', String(num), disk.path], stdin: ',+\n',
         thenSteps: [['partprobe', disk.path], ['udevadm', 'settle'], fsArgv],
-        expect: { ...expect, layout: layoutOf(disk) }, verifyGrowFrom: part.size } };
+        expect: { ...expect, layout: layoutOf(disk) }, verifyGrowFrom: part.size,
+        verifyAfter: { type: 'partition-grown', devicePath, size: part.size } } };
     }
     case 'image-create': {
       return { ok: true, plan: { ...base, destructive: false, typed: null,
@@ -326,6 +331,8 @@ function revalidate(disks, plan) {
         disk.readOnly || disk.fstype || disk.mounts.length)
       return 'The disk changed since the preview. Create a new preview.';
     if ((plan.expect.serial && disk.serial !== plan.expect.serial) ||
+        (plan.expect.model && disk.model !== plan.expect.model) ||
+        (plan.expect.diskSize && disk.size !== plan.expect.diskSize) ||
         layoutOf(disk) !== plan.expect.layout)
       return 'The disk identity or layout changed since the preview. Create a new preview.';
     return null;
@@ -339,11 +346,19 @@ function revalidate(disks, plan) {
     return 'A different partition is at this path now. Create a new preview.';
   if (plan.expect.serial && found.disk.serial !== plan.expect.serial)
     return 'A different disk is at this path now. Create a new preview.';
+  if (plan.expect.model && found.disk.model !== plan.expect.model)
+    return 'A different disk is at this path now. Create a new preview.';
+  if (plan.expect.diskSize && found.disk.size !== plan.expect.diskSize)
+    return 'A different disk is at this path now. Create a new preview.';
+  if ((plan.expect.uuid || '') !== (found.part.uuid || ''))
+    return 'The filesystem identity changed since the preview. Create a new preview.';
   if (plan.expect.layout && layoutOf(found.disk) !== plan.expect.layout)
     return 'The partition layout changed since the preview. Create a new preview.';
   if ((found.part.fstype || null) !== (plan.expect.fstype || null) && plan.kind !== 'format')
     return 'The filesystem changed since the preview. Create a new preview.';
   if (plan.kind === 'unmount' && found.part.system) return 'System partitions are never unmounted here.';
+  if (plan.kind === 'mount' && found.part.mounted) return 'This partition is already mounted.';
+  if (plan.kind === 'unmount' && !found.part.mounted) return 'This partition is no longer mounted.';
   if (plan.kind !== 'mount' && plan.kind !== 'unmount') {
     const guard = destructiveGuard(disks, plan.devicePath);
     if (guard) return guard;
@@ -356,6 +371,9 @@ function revalidate(disks, plan) {
         t.part.start !== plan.expectTarget.start ||
         (t.part.fstype || null) !== (plan.expectTarget.fstype || null) ||
         (plan.expectTarget.partUuid && t.part.partUuid !== plan.expectTarget.partUuid) ||
+        (plan.expectTarget.uuid || '') !== (t.part.uuid || '') ||
+        (plan.expectTarget.model && t.disk.model !== plan.expectTarget.model) ||
+        (plan.expectTarget.diskSize && t.disk.size !== plan.expectTarget.diskSize) ||
         (plan.expectTarget.serial && t.disk.serial !== plan.expectTarget.serial))
       return 'Target: a different partition is at this path now. Create a new preview.';
   }

@@ -28,7 +28,7 @@ On a non-system disk you can create a Linux partition in free space, delete an u
 
 ## Images and cloning
 
-Create image writes a byte-for-byte copy of a partition into your FORGEDriveImages folder plus a .sha256 checksum file. Restore image overwrites a partition with a chosen image; the image must not be larger than the target. Clone copies one partition directly onto another of equal or larger size. Progress is shown and long operations can be cancelled, but cancelling a restore, clone or wipe leaves the target partially written.
+Create image writes a byte-for-byte copy of a partition into your FORGEDriveImages folder plus a .sha256 checksum file. Restore image overwrites a partition with a chosen image; the image must not be larger than the target. Clone copies one partition directly onto another of equal or larger size. Progress is shown. An operation can be cancelled before its privileged step starts; once a privileged operation (including repair, restore, clone and wipe) has started, it cannot be stopped safely and must be allowed to finish, because killing the administrator tool could corrupt the filesystem or leave the target partially written.
 
 ## Secure wipe
 

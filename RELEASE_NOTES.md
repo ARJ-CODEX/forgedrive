@@ -1,20 +1,16 @@
-# FORGE Drive 1.0.2 — Release Notes
+# FORGE Drive 1.0.3 — Release Notes
 
-Release date: December 18, 2026
+Release date: December 19, 2026
 Owner and author: A.R.J
 
-Safety-hardening update: exact-count secure wipe (no false failure at the
-partition end), no timer-kill for filesystem format/check/repair/resize,
-graceful timeouts and stall detection, synchronous busy lock against
-concurrent destructive operations, single-instance lock, EFI/system
-partition-type protection, stricter clone/create re-validation, kernel
-grow verification before resize2fs, honest image flush errors, throttled
-real-fraction progress, and IPC sender/navigation guards. See CHANGELOG.md
-for details.
+Safety-hardening update: Stay/Exit close guard wired and state-aware,
+cancel honoured before privileged work starts and refused honestly once
+it is running (no orphaned root tools), final device re-validation
+immediately before execution with stronger identity checks, image restore
+streamed from the verified file handle, and kernel partition-table
+refresh (partprobe/udevadm) with layout verification after create, delete
+and grow. See CHANGELOG.md for details.
 
-Assets: `FORGE-Drive-1.0.2-linux-x86_64.AppImage`,
-`FORGE-Drive-1.0.2-linux-amd64.deb`, and `SHA256SUMS`. Builds are
-**unsigned**; verify the checksums before running. File-backed disk-image
-tests (mkfs, label, fsck, resize, clone, exact-count wipe) pass; real
-partition-table operations on a physical Ubuntu desktop remain to be
-verified on hardware.
+Assets: `FORGE-Drive-1.0.3-linux-x86_64.AppImage`,
+`FORGE-Drive-1.0.3-linux-amd64.deb`, and `SHA256SUMS`. Builds are
+**unsigned**; verify the checksums before running.

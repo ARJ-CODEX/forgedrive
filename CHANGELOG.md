@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.0.3 — 2026-12-19
+
+Third supplementary-review hardening (verified findings):
+
+- Back law actually wired: the close guard is installed with the correct
+  signature and applied to the window, and the renderer reports modal and
+  running-operation state, so closing always asks Stay/Exit first.
+- Cancel is honoured before any privileged tool spawns (including during
+  the image dialog and checksum hashing). Once a privileged operation has
+  started it cannot be stopped safely — killing pkexec would orphan the
+  root tool mid-repair — so cancel is refused honestly and Exit waits for
+  completion instead of killing the operation.
+- TOCTOU narrowed: the device is re-validated immediately before spawn,
+  filesystem UUID, disk model and disk size join the identity check, and
+  image restore streams from the already-hashed open file handle instead
+  of re-opening by path.
+- Create, delete and grow all refresh the kernel partition table
+  (partprobe, udevadm settle) and verify the new layout in the kernel
+  view; a failed refresh is reported, never silently ignored, and the
+  filesystem is not resized on an unrefreshed table.
+- Every IPC handler validates its sender, previews show follow-up steps,
+  a consumed single-use preview cannot be retried, and report/checksum
+  files are written without following pre-planted symlinks.
+
 ## 1.0.2 — 2026-12-18
 
 Second supplementary-review hardening (verified findings):

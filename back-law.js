@@ -119,11 +119,12 @@ async function killChildrenAndWait(children, { termMs = 1500, killMs = 700 } = {
   children.clear();
 }
 
-function installBackLaw({ app, dialog, ipcMain, appName, getRunning, runningDetail, cleanup }) {
+function installBackLaw({ app, dialog, ipcMain, appName, getRunning, runningDetail, cleanup, cleanupTimeoutMs = 30000 }) {
   let rendererState = { dirty: false, running: false, detail: '' };
   let confirmed = false;
   let asking = false;
-  if (ipcMain && typeof ipcMain.handle === 'function') {
+  if (ipcMain && typeof ipcMain.handle === 'function' && !ipcMain.__backLawStateHandler) {
+    ipcMain.__backLawStateHandler = true;
     ipcMain.handle('back-law:state', (_event, state) => {
       rendererState = {
         dirty: !!(state && state.dirty),
@@ -157,7 +158,7 @@ function installBackLaw({ app, dialog, ipcMain, appName, getRunning, runningDeta
             let boundTimer = null;
             await Promise.race([
               Promise.resolve().then(cleanup).catch(() => {}),
-              new Promise(r => { boundTimer = setTimeout(r, 30000); }),
+              new Promise(r => { boundTimer = setTimeout(r, cleanupTimeoutMs); }),
             ]).finally(() => clearTimeout(boundTimer));
           }
           confirmed = true;

@@ -184,9 +184,15 @@ function modal(title) {
   wrap.append(card);
   wrap.addEventListener('click', e => { if (e.target === wrap && !state.busy) closeModal(); });
   rootEl.append(wrap);
+  reportExitState();
   return card;
 }
-function closeModal() { $('#modalRoot').replaceChildren(); }
+function reportExitState() {
+  if (api.reportExitState) api.reportExitState({ dirty: !!document.querySelector('.modal-card'),
+    running: state.busy,
+    detail: state.busy ? 'A disk operation is running. Once a privileged operation has started it cannot be stopped safely, so Exit waits for it to finish before closing.' : '' });
+}
+function closeModal() { $('#modalRoot').replaceChildren(); reportExitState(); }
 document.addEventListener('keydown', e => {
   const card = document.querySelector('.modal-card');
   if (!card) return;
@@ -282,14 +288,14 @@ async function requestPlan(kind, devicePath, opts) {
   const run = h('button', 'btn' + (plan.destructive ? ' danger' : ''), plan.destructive ? 'Yes, do it' : 'Confirm');
   const cancel = h('button', 'btn ghost', 'Cancel');
   cancel.addEventListener('click', async () => {
-    if (state.busy) { await api.cancel(); toast('Cancelling…'); }
+    if (state.busy) { const r = await api.cancel(); toast(r && r.ok ? 'Cancelling…' : ((r && r.error) || 'Cannot cancel now.')); }
     else closeModal();
   });
   run.addEventListener('click', async () => {
     if (plan.typed && typedInput.value !== plan.typed) {
       toast('Type ' + plan.typed + ' exactly to confirm.'); typedInput.focus(); return;
     }
-    state.busy = true; run.disabled = true; cancel.textContent = 'Cancel operation';
+    state.busy = true; reportExitState(); run.disabled = true; cancel.textContent = 'Cancel operation';
     progressWrap.hidden = false; progressText.textContent = 'Working… an administrator prompt may appear.';
     fill.style.transform = 'scaleX(0.12)';
     const off = api.onProgress(p => {
@@ -306,13 +312,13 @@ async function requestPlan(kind, devicePath, opts) {
       } else {
         toast(res.error || 'Operation failed.');
         progressText.textContent = (res.output || res.error || 'Failed.').slice(-800);
-        run.disabled = false;
+        run.disabled = true; run.textContent = 'Create a new preview'; cancel.textContent = 'Close';
       }
     } catch {
       toast('Operation failed unexpectedly.');
       progressText.textContent = 'The operation channel failed. Check the audit log before retrying.';
-      run.disabled = false;
-    } finally { off(); state.busy = false; }
+      run.disabled = true; run.textContent = 'Create a new preview'; cancel.textContent = 'Close';
+    } finally { off(); state.busy = false; reportExitState(); }
   });
   row.append(run, cancel);
   card.append(row);
