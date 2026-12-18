@@ -63,7 +63,7 @@ test('H4: create/delete/grow refresh kernel table and verify, never ignore partp
     const r = core.buildPlan(disk([part()]), kind, path, opts);
     assert.equal(r.ok, true, kind);
     assert.deepEqual(r.plan.thenSteps.slice(0, 2),
-      [['partprobe', '/dev/sdb'], ['udevadm', 'settle']], kind);
+      [['partprobe', '/dev/sdb'], ['udevadm', 'settle', '--timeout=30']], kind);
     assert.ok(r.plan.verifyAfter, kind);
   }
   const main = read('main.js');
@@ -79,7 +79,7 @@ test('M/L: sender checks everywhere, single-use preview cannot retry, wx writes'
   assert.match(main, /flag: 'wx'/);
   const app = read('app.js');
   assert.match(app, /Create a new preview/);
-  assert.ok(!app.includes('run.disabled = false;'));
+  assert.match(app, /previewConsumed/); // re-enabled button makes a FRESH preview, never retries the consumed token
   // mount state change caught by revalidate
   const plan = core.buildPlan(disk([part()]), 'mount', '/dev/sdb1', {}).plan;
   assert.match(core.revalidate(disk([part({ mountpoints: ['/media/x'] })]), plan), /already mounted/);

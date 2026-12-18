@@ -36,7 +36,7 @@ function toolAvailable(name) { return !!findTool(name); }
 // repair, resize2fs) are never hard-killed on a timer, because SIGKILL
 // mid-repair can corrupt the filesystem (Qwen C7). The user can still cancel.
 // Timed operations get SIGTERM first and SIGKILL only after a grace period.
-function run(cmd, args, { timeoutMs = 30000, input = null, trackActive = true } = {}) {
+function run(cmd, args, { timeoutMs = 30000, input = null, trackActive = true, mustWaitForExit = false } = {}) {
   return new Promise(resolve => {
     let out = '', err = '', done = false, child, timedOut = false;
     try { child = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'pipe'], detached: true }); }
@@ -46,8 +46,16 @@ function run(cmd, args, { timeoutMs = 30000, input = null, trackActive = true } 
     if (timeoutMs != null) timer = setTimeout(() => {
       timedOut = true;
       killChildTree(child, 'SIGTERM');
-      hardTimer = setTimeout(() => { killChildTree(child, 'SIGKILL');
-        hardTimer = setTimeout(() => finish(-1), 1500); }, 10000);
+      if (mustWaitForExit) {
+        // A pkexec root tool may ignore/refuse signals from this user
+        // (EPERM). Never claim it stopped, release busy, or untrack it
+        // before it actually exits (B1); keep waiting and say so.
+        sendProgress({ message: 'Operation timed out. Waiting for the administrator tool to actually finish before anything else can run…' }, true);
+        hardTimer = setTimeout(() => { killChildTree(child, 'SIGKILL'); }, 10000);
+      } else {
+        hardTimer = setTimeout(() => { killChildTree(child, 'SIGKILL');
+          hardTimer = setTimeout(() => finish(-1), 1500); }, 10000);
+      }
     }, timeoutMs);
     const cancelWatch = watchChildExit(child, code => finish(code));
     child.stdout.on('data', d => { if (out.length < 4_000_000) out += d; });
@@ -97,9 +105,9 @@ async function readAudit() {
 }
 
 let lastProgressAt = 0;
-function sendProgress(payload) {
+function sendProgress(payload, force = false) {
   const now = Date.now();
-  if (now - lastProgressAt < 250) return; // throttle IPC flood (Qwen C15)
+  if (!force && now - lastProgressAt < 250) return; // throttle IPC flood (Qwen C15)
   lastProgressAt = now;
   if (win && !win.isDestroyed()) win.webContents.send('fd:progress', payload);
 }
@@ -151,9 +159,11 @@ function streamDd(plan, opts) {
     // No total timeout (large disks legitimately take hours), but a stream
     // with no byte activity for 10 minutes is treated as stalled (Qwen C7).
     const stallWatch = setInterval(() => {
-      if (!done && Date.now() - lastActivity > 10 * 60 * 1000) {
+      if (!done && !stalled && Date.now() - lastActivity > 10 * 60 * 1000) {
         stalled = true; killChildTree(child, 'SIGTERM');
+        sendProgress({ message: 'No progress for 10 minutes. Waiting for the administrator tool to actually finish; it cannot be force-stopped safely…' }, true);
         setTimeout(() => { if (!done) killChildTree(child, 'SIGKILL'); }, 10000);
+        // No forced settle: busy stays held until the root tool exits (B1).
       }
     }, 30000);
     const cancelWatch = watchChildExit(child, code => finish(code));
@@ -179,7 +189,7 @@ function streamDd(plan, opts) {
         resolve({ ok: !failed, code,
         bytes, sha256: plan.stream === 'image-create' ? hash.digest('hex') : null,
         error: cancelRequested ? 'Cancelled.'
-          : stalled ? 'Operation stalled with no progress for 10 minutes and was stopped.'
+          : stalled ? 'Operation stalled with no progress for 10 minutes and has now ended. Verify the device state before retrying.'
           : short ? 'Image was incomplete and was deleted.'
           : streamError ? ('Stream error: ' + streamError)
           : (code === 0 ? null : (e || err.trim().slice(-600) || ('Exit code ' + code))) }); };
@@ -221,10 +231,10 @@ async function executePlan(plan, opts = {}) {
   if (plan.privileged === false) {
     const tool = findTool(plan.argv[0]);
     if (!tool) return { ok: false, error: plan.argv[0] + ' was not found on this system.' };
-    const r = await run(tool, plan.argv.slice(1), { timeoutMs: 60000 });
+    const r = await run(tool, plan.argv.slice(1), { timeoutMs: 60000, mustWaitForExit: true });
     if (cancelRequested) return { ok: false, error: 'Cancelled.' };
     return { ok: r.code === 0, output: (r.out + r.err).trim().slice(-2000),
-      error: r.code === 0 ? null : (r.timedOut ? 'Operation timed out and was stopped.'
+      error: r.code === 0 ? null : (r.timedOut ? 'Operation timed out and has now ended. Verify the device state before retrying.'
         : (r.err.trim().slice(-600) || ('Exit code ' + r.code))) };
   }
   if (plan.stream) return streamDd(plan, opts);
@@ -234,12 +244,12 @@ async function executePlan(plan, opts = {}) {
   if (!tool) return { ok: false, error: plan.argv[0] + ' was not found on this system. Install the matching filesystem tools and try again.' };
   activePrivilegedSpawned = true;
   const r = await run(pkexec, [tool, ...plan.argv.slice(1)],
-    { timeoutMs: timeoutForKind(plan.kind), input: plan.stdin || null });
+    { timeoutMs: timeoutForKind(plan.kind), input: plan.stdin || null, mustWaitForExit: true });
   activePrivilegedSpawned = false;
   let output = (r.out + '\n' + r.err).trim().slice(-3000);
   if (cancelRequested) return { ok: false, output, error: 'Cancelled.' };
   if (r.code !== 0) return { ok: false, output,
-    error: r.timedOut ? 'Operation timed out and was stopped.'
+    error: r.timedOut ? 'Operation timed out and has now ended. Verify the device state before retrying.'
       : (r.err.trim().slice(-600) || ('Exit code ' + r.code)) };
   let refreshFailed = false;
   for (const step of (plan.thenSteps || (plan.thenArgv ? [plan.thenArgv] : []))) {
@@ -261,7 +271,8 @@ async function executePlan(plan, opts = {}) {
     }
     activePrivilegedSpawned = true;
     const r2 = await run(pkexec, [tool2, ...step.slice(1)],
-      { timeoutMs: step[0] === 'resize2fs' ? null : 120000 });
+      { timeoutMs: step[0] === 'resize2fs' ? null : (step[0] === 'udevadm' ? 60000 : 120000),
+        mustWaitForExit: true });
     activePrivilegedSpawned = false;
     output += '\n' + (r2.out + '\n' + r2.err).trim().slice(-2000);
     if (cancelRequested) return { ok: false, output, error: 'Cancelled.' };
@@ -289,12 +300,20 @@ function createWindow() {
     if (!url.startsWith('file://')) e.preventDefault();
   });
   win.loadFile(path.join(__dirname, 'index.html'));
+  const exitWaiting = () => sendProgress({ exitWaiting: true,
+    message: 'Exit requested. FORGE Drive will close when the running operation finishes; it cannot be stopped safely.' }, true);
   installBackLaw({ app, dialog, ipcMain, appName: 'FORGE Drive',
-    getRunning: () => busy,
-    runningDetail: 'A disk operation is running. Once a privileged operation has started it cannot be stopped safely, so Exit waits for it to finish before closing.',
-    cleanupTimeoutMs: 24 * 60 * 60 * 1000,
+    getRunning: () => busy, runningWaits: true,
+    runningDetail: 'A disk operation is running. Once a privileged operation has started it cannot be stopped safely.',
+    onExitWaiting: exitWaiting, onExitWaitingAgain: exitWaiting,
+    cleanupTimeoutMs: null, // never abandon a running root tool (B1/B7)
     cleanup: async () => {
-      if (activePrivilegedSpawned) { await waitUntil(() => !busy, 24 * 60 * 60 * 1000, 250); return; }
+      if (activePrivilegedSpawned) {
+        const reminder = setInterval(exitWaiting, 30000);
+        try { await waitUntil(() => !busy, Number.MAX_SAFE_INTEGER, 250); }
+        finally { clearInterval(reminder); }
+        return;
+      }
       cancelRequested = true;
       await killChildrenAndWait(children, { termMs: 4000, killMs: 2000 });
     } }).guard(win);
@@ -328,8 +347,17 @@ if (gotInstanceLock) app.whenReady().then(() => {
     if (!listed.ok || !core.findDisk(listed.disks, devicePath))
       return { ok: false, error: 'Unknown disk. Refresh and try again.' };
     const r = await run(smartctl, ['-j', '-a', devicePath], { timeoutMs: 60000, trackActive: false });
-    try { return { ok: true, smart: core.parseSmart(JSON.parse(r.out)) }; }
-    catch { return { ok: false, error: 'smartctl returned no readable data for this device (common with USB bridges).' }; }
+    let smart = null;
+    try { smart = core.parseSmart(JSON.parse(r.out)); } catch { /* handled below */ }
+    if (!smart) return { ok: false, error: 'smartctl returned no readable data for this device' +
+      (r.err && r.err.trim() ? ': ' + r.err.trim().slice(-300) : ' (common with USB bridges).') };
+    // Exit-status bits 1/2/4 are command/device errors; bit 8 (SMART
+    // failing) is real health data and stays a successful read (B2).
+    if (smart.error) return { ok: false, smart, error: 'SMART could not be read: ' + smart.error };
+    if ((r.code & 7) && smart.status === 'Unknown' && !smart.attrs.length && !smart.nvme)
+      return { ok: false, smart, error: 'SMART could not be read (smartctl exit ' + r.code + ')' +
+        (smart.messages[0] ? ': ' + smart.messages[0] : '. Permission or a USB bridge limit is common.') };
+    return { ok: true, smart };
   });
   ipcMain.handle('fd:plan', async (e, { kind, devicePath, opts }) => {
     if (!trustedSender(e)) return { ok: false, error: 'Untrusted sender.' };
@@ -469,20 +497,25 @@ if (gotInstanceLock) app.whenReady().then(() => {
   ipcMain.handle('fd:audit', async (e) => trustedSender(e) ? readAudit() : []);
   ipcMain.handle('fd:export-report', async (e) => {
     if (!trustedSender(e)) return { ok: false, error: 'Untrusted sender.' };
-    const listed = await listDevices();
-    const report = { app: 'FORGE Drive', owner: 'A.R.J', exportedAt: new Date().toISOString(),
-      disks: listed.ok ? listed.disks.map(d => ({ ...d, serial: undefined })) : [], audit: await readAudit() };
-    const file = path.join(HOME, 'FORGEDrive-report-' +
-      new Date().toISOString().replace(/[:.]/g, '-') + '.json');
-    await fsp.writeFile(file, JSON.stringify(report, null, 2), { flag: 'wx' });
-    return { ok: true, file };
+    try {
+      const listed = await listDevices();
+      const report = { app: 'FORGE Drive', owner: 'A.R.J', exportedAt: new Date().toISOString(),
+        disks: listed.ok ? listed.disks.map(d => ({ ...d, serial: undefined })) : [], audit: await readAudit() };
+      const file = path.join(HOME, 'FORGEDrive-report-' +
+        new Date().toISOString().replace(/[:.]/g, '-') + '.json');
+      await fsp.writeFile(file, JSON.stringify(report, null, 2), { flag: 'wx' });
+      return { ok: true, file };
+    } catch (err) { return { ok: false, error: 'Report export failed: ' + String(err && err.message || err) }; }
   });
   ipcMain.handle('fd:open-images', async (e) => {
     if (!trustedSender(e)) return { ok: false, error: 'Untrusted sender.' };
-    const dir = path.join(HOME, 'FORGEDriveImages');
-    await fsp.mkdir(dir, { recursive: true });
-    await shell.openPath(dir);
-    return { ok: true, dir };
+    try {
+      const dir = path.join(HOME, 'FORGEDriveImages');
+      await fsp.mkdir(dir, { recursive: true });
+      const openError = await shell.openPath(dir); // resolves to '' or an error string
+      if (openError) return { ok: false, error: 'Could not open the images folder: ' + openError };
+      return { ok: true, dir };
+    } catch (err) { return { ok: false, error: 'Could not open the images folder: ' + String(err && err.message || err) }; }
   });
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

@@ -28,7 +28,7 @@ On a non-system disk you can create a Linux partition in free space, delete an u
 
 ## Images and cloning
 
-Create image writes a byte-for-byte copy of a partition into your FORGEDriveImages folder plus a .sha256 checksum file. Restore image overwrites a partition with a chosen image; the image must not be larger than the target. Clone copies one partition directly onto another of equal or larger size. Progress is shown. An operation can be cancelled before its privileged step starts; once a privileged operation (including repair, restore, clone and wipe) has started, it cannot be stopped safely and must be allowed to finish, because killing the administrator tool could corrupt the filesystem or leave the target partially written.
+Create image writes a byte-for-byte copy of a partition into your FORGEDriveImages folder plus a .sha256 checksum file. Restore image overwrites a partition with a chosen image; the image must not be larger than the target. Clone copies one partition directly onto another of equal or larger size. Progress is shown. An operation can be cancelled before its privileged step starts; once a privileged operation (including repair, restore, clone and wipe) has started, it cannot be stopped safely and must be allowed to finish, because killing the administrator tool could corrupt the filesystem or leave the target partially written. Choosing Exit during such an operation queues the exit: the app shows that it is waiting and closes only after the operation finishes.
 
 ## Secure wipe
 
@@ -36,7 +36,7 @@ Wipe overwrites every byte of the partition with zeros and flushes to disk. It d
 
 ## Mount, health and benchmark
 
-Mount and unmount use udisksctl with your normal desktop permissions. SMART health needs smartmontools (smartctl); without it the app says so instead of guessing. The benchmark writes and reads a temporary 256 MiB file in your home folder and deletes it afterwards; reads may come from the page cache, so treat the numbers as a rough guide.
+Mount and unmount use udisksctl with your normal desktop permissions. SMART health needs smartmontools (smartctl); without it the app says so instead of guessing. Permission and USB-bridge SMART errors are shown as reported by smartctl instead of a bare Unknown. The benchmark writes and reads a temporary 256 MiB file in your home folder and deletes it afterwards; reads may come from the page cache, so treat the numbers as a rough guide.
 
 ## Audit log and report
 

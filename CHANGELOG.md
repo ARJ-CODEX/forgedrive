@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.0.4 — 2026-12-19
+
+Fourth supplementary-review hardening (verified findings):
+
+- A timed-out or stalled privileged operation is never reported as
+  stopped, and the busy lock is never released, until the administrator
+  tool has actually exited; signals a root tool may refuse (EPERM) no
+  longer orphan it behind a false "stopped" claim. `udevadm settle`
+  self-limits to 30 seconds, inside the app timeout.
+- SMART permission and USB-bridge errors from smartctl are shown honestly
+  instead of a bare "SMART Unknown"; a FAILED health status remains real
+  data, not an error.
+- Report export and Open-images-folder failures are reported in the app
+  instead of failing silently.
+- The Exit dialog no longer contradicts itself: Exit waits for a running
+  privileged operation and does not stop it. Choosing Exit shows waiting
+  feedback, repeated close clicks re-show it, and no timer abandons a
+  running root tool.
+- After a failed operation, "Create a new preview" works again by making
+  a fresh single-use preview (the consumed one is still never retried).
+- Modals take focus, the background is inert, Tab cannot escape behind
+  the dialog, and focus returns to the control that opened it.
+
 ## 1.0.3 — 2026-12-19
 
 Third supplementary-review hardening (verified findings):

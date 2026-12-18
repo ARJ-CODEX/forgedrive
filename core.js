@@ -186,7 +186,7 @@ function buildPlan(disks, kind, devicePath, opts = {}) {
       title: `Create ${human(bytes)} partition on ${disk.path}`,
       detail: `A new Linux partition of ${human(bytes)} will be added in the free space of ${disk.path}. Existing partitions are not moved or resized.`,
       argv: ['sfdisk', '--append', disk.path],
-      thenSteps: [['partprobe', disk.path], ['udevadm', 'settle']],
+      thenSteps: [['partprobe', disk.path], ['udevadm', 'settle', '--timeout=30']],
       verifyAfter: { type: 'partition-count-greater', diskPath: disk.path, count: disk.partitions.length },
       stdin: `${Math.floor(gap.start / disk.sectorSize)},${Math.floor(bytes / disk.sectorSize)},L\n`,
       expect: { diskSize: disk.size, serial: disk.serial, model: disk.model,
@@ -266,7 +266,7 @@ function buildPlan(disks, kind, devicePath, opts = {}) {
         title: `Delete partition ${devicePath}`,
         detail: `Partition ${devicePath} (${human(part.size)}) will be removed from the partition table of ${disk.path}. Its data becomes inaccessible. Other partitions are not moved.`,
         argv: ['sfdisk', '--delete', disk.path, String(num)],
-        thenSteps: [['partprobe', disk.path], ['udevadm', 'settle']],
+        thenSteps: [['partprobe', disk.path], ['udevadm', 'settle', '--timeout=30']],
         verifyAfter: { type: 'partition-absent', devicePath },
         expect: { ...expect, layout: layoutOf(disk) } } };
     }
@@ -283,7 +283,7 @@ function buildPlan(disks, kind, devicePath, opts = {}) {
         title: `Grow ${devicePath} into ${human(gaps[0].size)} of free space`,
         detail: 'The partition is extended to fill the free space after it, then the filesystem is grown to match. Data is kept, but back up important files first.',
         argv: ['sfdisk', '-N', String(num), disk.path], stdin: ',+\n',
-        thenSteps: [['partprobe', disk.path], ['udevadm', 'settle'], fsArgv],
+        thenSteps: [['partprobe', disk.path], ['udevadm', 'settle', '--timeout=30'], fsArgv],
         expect: { ...expect, layout: layoutOf(disk) }, verifyGrowFrom: part.size,
         verifyAfter: { type: 'partition-grown', devicePath, size: part.size } } };
     }
@@ -394,7 +394,19 @@ function parseSmart(json) {
     if (a && a.name) attrs.push({ name: String(a.name), value: a.value, raw: a.raw && a.raw.string ? String(a.raw.string) : '' });
   }
   const nvme = json.nvme_smart_health_information_log || null;
-  return { status, temp, hours, cycles, attrs,
+  const messages = (json.smartctl && Array.isArray(json.smartctl.messages)
+    ? json.smartctl.messages : [])
+    .map(m => String((m && (m.string || m.message)) || '').trim()).filter(Boolean).slice(0, 8);
+  const exitStatus = json.smartctl && Number.isFinite(json.smartctl.exit_status)
+    ? json.smartctl.exit_status : null;
+  const usable = status !== 'Unknown' || temp != null || hours != null ||
+    cycles != null || attrs.length > 0 || !!nvme;
+  // Permission/USB-bridge failures arrive as smartctl messages with no
+  // usable health data; surface them instead of a bare "SMART Unknown" (B2).
+  const error = usable ? null : (messages.find(m =>
+    /permission|denied|failed|unable|not supported|no such|open device|unknown usb/i.test(m)) ||
+    messages[0] || null);
+  return { status, temp, hours, cycles, attrs, messages, exitStatus, error,
     nvme: nvme ? { percentageUsed: nvme.percentage_used, mediaErrors: nvme.media_errors,
       availableSpare: nvme.available_spare } : null };
 }

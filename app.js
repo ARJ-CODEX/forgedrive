@@ -33,6 +33,12 @@ function toast(message) {
   toastTimer = setTimeout(() => t.classList.remove('show'), 4200);
 }
 function badge(text, cls) { return h('span', 'badge' + (cls ? ' ' + cls : ''), text); }
+if (api.onProgress) api.onProgress(p => {
+  if (!p || !p.message) return;
+  toast(p.message);
+  const pt = document.querySelector('#progressText');
+  if (pt) pt.textContent = p.message;
+});
 
 function buildNav() {
   const nav = $('#nav');
@@ -173,17 +179,24 @@ function viewPartitions(root) {
   if (!state.disks.length) root.append(h('div', 'empty', 'No disks found.'));
 }
 
+let focusBeforeModal = null;
 function modal(title) {
   const rootEl = $('#modalRoot');
+  if (!rootEl.querySelector('.modal-card')) focusBeforeModal = document.activeElement;
   rootEl.replaceChildren();
   const wrap = h('div', 'modal');
   const card = h('div', 'modal-card');
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-modal', 'true');
+  card.setAttribute('aria-label', title);
+  card.tabIndex = -1;
   card.append(h('h2', '', title));
   wrap.append(card);
   wrap.addEventListener('click', e => { if (e.target === wrap && !state.busy) closeModal(); });
   rootEl.append(wrap);
+  const appEl = $('#app');
+  if (appEl) { appEl.inert = true; appEl.setAttribute('aria-hidden', 'true'); }
+  card.focus();
   reportExitState();
   return card;
 }
@@ -192,18 +205,31 @@ function reportExitState() {
     running: state.busy,
     detail: state.busy ? 'A disk operation is running. Once a privileged operation has started it cannot be stopped safely, so Exit waits for it to finish before closing.' : '' });
 }
-function closeModal() { $('#modalRoot').replaceChildren(); reportExitState(); }
+function closeModal() {
+  $('#modalRoot').replaceChildren();
+  const appEl = $('#app');
+  if (appEl) { appEl.inert = false; appEl.removeAttribute('aria-hidden'); }
+  if (focusBeforeModal && document.contains(focusBeforeModal)) focusBeforeModal.focus();
+  focusBeforeModal = null;
+  reportExitState();
+}
 document.addEventListener('keydown', e => {
   const card = document.querySelector('.modal-card');
   if (!card) return;
   if (e.key === 'Escape' && !state.busy) { closeModal(); return; }
   if (e.key === 'Tab') {
-    const focusable = [...card.querySelectorAll('button:not([disabled]), input, select')]
+    const focusable = [...card.querySelectorAll(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')]
       .filter(el => el.offsetParent !== null);
-    if (!focusable.length) return;
+    if (!focusable.length) { e.preventDefault(); card.focus(); return; }
     const first = focusable[0], last = focusable[focusable.length - 1];
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    if (!card.contains(document.activeElement)) {
+      e.preventDefault(); (e.shiftKey ? last : first).focus();
+    } else if (e.shiftKey && (document.activeElement === first || document.activeElement === card)) {
+      e.preventDefault(); last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault(); first.focus();
+    }
   }
 });
 function field(labelText, input) {
@@ -281,7 +307,7 @@ async function requestPlan(kind, devicePath, opts) {
   }
   const progressWrap = h('div'); progressWrap.hidden = true;
   const bar = h('div', 'progress'); const fill = h('div', 'fill'); bar.append(fill);
-  const progressText = h('p', 'sub', '');
+  const progressText = h('p', 'sub', ''); progressText.id = 'progressText';
   progressWrap.append(bar, progressText);
   card.append(progressWrap);
   const row = h('div', 'row');
@@ -291,14 +317,18 @@ async function requestPlan(kind, devicePath, opts) {
     if (state.busy) { const r = await api.cancel(); toast(r && r.ok ? 'Cancelling…' : ((r && r.error) || 'Cannot cancel now.')); }
     else closeModal();
   });
+  let previewConsumed = false;
   run.addEventListener('click', async () => {
+    if (previewConsumed) { requestPlan(kind, devicePath, opts); return; }
     if (plan.typed && typedInput.value !== plan.typed) {
       toast('Type ' + plan.typed + ' exactly to confirm.'); typedInput.focus(); return;
     }
+    previewConsumed = true; // single-use token is consumed by this attempt
     state.busy = true; reportExitState(); run.disabled = true; cancel.textContent = 'Cancel operation';
     progressWrap.hidden = false; progressText.textContent = 'Working… an administrator prompt may appear.';
     fill.style.transform = 'scaleX(0.12)';
     const off = api.onProgress(p => {
+      if (p && p.message) { progressText.textContent = p.message; return; }
       progressText.textContent = 'Processed ' + human(p.bytes) + '…';
       const frac = plan.size ? Math.min(1, Math.max(0.02, p.bytes / plan.size)) : 0.55;
       fill.style.transform = 'scaleX(' + frac + ')';
@@ -312,12 +342,12 @@ async function requestPlan(kind, devicePath, opts) {
       } else {
         toast(res.error || 'Operation failed.');
         progressText.textContent = (res.output || res.error || 'Failed.').slice(-800);
-        run.disabled = true; run.textContent = 'Create a new preview'; cancel.textContent = 'Close';
+        run.disabled = false; run.textContent = 'Create a new preview'; cancel.textContent = 'Close';
       }
     } catch {
       toast('Operation failed unexpectedly.');
       progressText.textContent = 'The operation channel failed. Check the audit log before retrying.';
-      run.disabled = true; run.textContent = 'Create a new preview'; cancel.textContent = 'Close';
+      run.disabled = false; run.textContent = 'Create a new preview'; cancel.textContent = 'Close';
     } finally { off(); state.busy = false; reportExitState(); }
   });
   row.append(run, cancel);
@@ -352,6 +382,8 @@ function viewHealth(root) {
         if (s.nvme) badges.append(badge('NVMe wear ' + s.nvme.percentageUsed + '%'),
           badge('Media errors ' + s.nvme.mediaErrors));
         out.append(badges);
+        if (s.messages && s.messages.length)
+          out.append(h('p', 'sub', s.messages.join(' ')));
         if (s.attrs.length) {
           const table = h('table');
           for (const a of s.attrs.slice(0, 10)) {
@@ -433,11 +465,22 @@ function viewSettings(root) {
   const row = h('div', 'row');
   const exportBtn = h('button', 'btn ghost', 'Export report (JSON)');
   exportBtn.addEventListener('click', async () => {
-    const res = await api.exportReport();
-    toast(res.ok ? 'Report written to ' + res.file : 'Export failed.');
+    exportBtn.disabled = true;
+    try {
+      const res = await api.exportReport();
+      toast(res.ok ? 'Report written to ' + res.file : (res.error || 'Export failed.'));
+    } catch { toast('Export failed unexpectedly.'); }
+    finally { exportBtn.disabled = false; }
   });
   const imagesBtn = h('button', 'btn ghost', 'Open images folder');
-  imagesBtn.addEventListener('click', async () => { await api.openImages(); });
+  imagesBtn.addEventListener('click', async () => {
+    imagesBtn.disabled = true;
+    try {
+      const res = await api.openImages();
+      toast(res.ok ? 'Opened ' + res.dir : (res.error || 'Could not open the images folder.'));
+    } catch { toast('Could not open the images folder.'); }
+    finally { imagesBtn.disabled = false; }
+  });
   row.append(exportBtn, imagesBtn);
   card.append(row);
   card.append(h('div', 'notice',

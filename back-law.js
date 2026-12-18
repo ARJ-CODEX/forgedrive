@@ -13,11 +13,18 @@ function isSmokeRun(env = process.env, argv = process.argv) {
     /(SMOKE|SIMULATE|SELFTEST)/.test(k) && env[k] && env[k] !== '0');
 }
 
-function exitDialogOptions({ appName, dirty = false, running = false, detail = '' }) {
+function exitDialogOptions({ appName, dirty = false, running = false, runningWaits = false, detail = '' }) {
   const name = String(appName || 'This app');
   let message = `Exit ${name}?`;
   let text = 'Choose Stay to keep using the app, or Exit to close it.';
-  if (running && dirty) {
+  if (running && runningWaits) {
+    // Privileged work cannot be stopped safely: Exit is queued and the app
+    // closes only after it finishes. Never claim both wait and stop (B4).
+    message = `Exit ${name} after the running operation finishes?`;
+    text = 'Exit will wait for the running operation to finish, then close ' +
+      'the app. The operation will not be stopped.' +
+      (dirty ? ' Unsaved changes will be discarded when it closes.' : '');
+  } else if (running && dirty) {
     message = `Exit ${name} while work is running and changes are unsaved?`;
     text = 'Exiting now will stop the running operation and discard the ' +
       'unsaved changes. This cannot be undone.';
@@ -119,10 +126,11 @@ async function killChildrenAndWait(children, { termMs = 1500, killMs = 700 } = {
   children.clear();
 }
 
-function installBackLaw({ app, dialog, ipcMain, appName, getRunning, runningDetail, cleanup, cleanupTimeoutMs = 30000 }) {
+function installBackLaw({ app, dialog, ipcMain, appName, getRunning, runningDetail, runningWaits = false, onExitWaiting, onExitWaitingAgain, cleanup, cleanupTimeoutMs = 30000 }) {
   let rendererState = { dirty: false, running: false, detail: '' };
   let confirmed = false;
   let asking = false;
+  let cleanupWaiting = false;
   if (ipcMain && typeof ipcMain.handle === 'function' && !ipcMain.__backLawStateHandler) {
     ipcMain.__backLawStateHandler = true;
     ipcMain.handle('back-law:state', (_event, state) => {
@@ -140,7 +148,14 @@ function installBackLaw({ app, dialog, ipcMain, appName, getRunning, runningDeta
     win.on('close', async event => {
       if (confirmed || isSmokeRun()) return;
       event.preventDefault();
-      if (asking) return;
+      if (asking) {
+        // A second close click while Exit waits must give feedback, not be
+        // silently swallowed for hours (B7).
+        if (cleanupWaiting && onExitWaitingAgain) {
+          try { onExitWaitingAgain(); } catch { /* feedback only */ }
+        }
+        return;
+      }
       asking = true;
       try {
         let mainRunning = false;
@@ -149,17 +164,25 @@ function installBackLaw({ app, dialog, ipcMain, appName, getRunning, runningDeta
         const detail = rendererState.detail ||
           (running ? String(runningDetail || '') : '');
         const { response } = await dialog.showMessageBox(win, exitDialogOptions({
-          appName, dirty: rendererState.dirty, running, detail,
+          appName, dirty: rendererState.dirty, running, runningWaits, detail,
         }));
         if (response === 1) {
           if (cleanup) {
-            // Cleanup is bounded inside each app; the outer race only
-            // guarantees the user is never trapped in a hung exit.
-            let boundTimer = null;
-            await Promise.race([
-              Promise.resolve().then(cleanup).catch(() => {}),
-              new Promise(r => { boundTimer = setTimeout(r, cleanupTimeoutMs); }),
-            ]).finally(() => clearTimeout(boundTimer));
+            cleanupWaiting = true;
+            if (onExitWaiting) { try { onExitWaiting(); } catch { /* feedback only */ } }
+            try {
+              if (Number.isFinite(cleanupTimeoutMs) && cleanupTimeoutMs > 0) {
+                let boundTimer = null;
+                await Promise.race([
+                  Promise.resolve().then(cleanup).catch(() => {}),
+                  new Promise(r => { boundTimer = setTimeout(r, cleanupTimeoutMs); }),
+                ]).finally(() => clearTimeout(boundTimer));
+              } else {
+                // No outer bound: a privileged operation must actually end
+                // before the app closes; never abandon a root tool (B1/B7).
+                await Promise.resolve().then(cleanup).catch(() => {});
+              }
+            } finally { cleanupWaiting = false; }
           }
           confirmed = true;
           if (win && !win.isDestroyed()) win.close();
