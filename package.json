@@ -1,9 +1,9 @@
 {
   "name": "forgedrive",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "private": true,
   "description": "FORGE Drive by A.R.J: Linux disk and partition manager with preview-first format, label, check and repair, grow, create and delete partitions, partition cloning, disk images with SHA-256, secure wipe, SMART health, mount control, benchmark, audit log and report export. Competitor paid features free.",
-  "homepage": "https://github.com/ARJ-CODEX",
+  "homepage": "https://github.com/ARJ-CODEX/forgedrive",
   "author": "A.R.J",
   "main": "main.js",
   "desktopName": "FORGEDrive",
@@ -14,8 +14,8 @@
     "dist:linux": "electron-builder --linux AppImage deb --x64"
   },
   "devDependencies": {
-    "electron": "^35.0.0",
-    "electron-builder": "^26.0.0"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
   },
   "build": {
     "appId": "com.arj.forgedrive",

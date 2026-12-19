@@ -13,10 +13,10 @@ const GiB = 1024 ** 3;
 
 function fixture() {
   return core.parseDevices({ blockdevices: [
-    { name: 'sda', path: '/dev/sda', size: 500 * GiB, type: 'disk', pttype: 'gpt', rm: false, ro: false, rota: false,
+    { name: 'sda', path: '/dev/sda', size: 500 * GiB, type: 'disk', 'log-sec': 512, pttype: 'gpt', rm: false, ro: false, rota: false,
       children: [{ name: 'sda2', path: '/dev/sda2', size: 499 * GiB, start: 2097152, type: 'part',
         fstype: 'ext4', label: 'root', mountpoints: ['/'] }] },
-    { name: 'sdb', path: '/dev/sdb', size: 64 * GiB, type: 'disk', pttype: 'gpt', rm: true, ro: false, rota: false,
+    { name: 'sdb', path: '/dev/sdb', size: 64 * GiB, type: 'disk', 'log-sec': 512, pttype: 'gpt', rm: true, ro: false, rota: false,
       children: [
         { name: 'sdb1', path: '/dev/sdb1', size: 32 * GiB, start: 2048, type: 'part', fstype: 'xfs', label: 'X', mountpoints: [null] },
         { name: 'sdb2', path: '/dev/sdb2', size: 16 * GiB, start: 67108864, type: 'part', fstype: 'ext4', label: '', mountpoints: [null] },
@@ -106,7 +106,7 @@ test('main process: single-use token, expiry, typed check, busy guard present', 
   assert.match(main, /plans\.delete\(planId\)/);
   assert.match(main, /5 \* 60 \* 1000/);
   assert.match(main, /randomBytes\(16\)/);
-  assert.match(main, /if \(busy\)/);
+  assert.match(main, /if \(busy \|\| smartRunning\)/);
   assert.match(main, /core\.revalidate/);
   assert.ok(!/shell\.openExternal/.test(main));
 });

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.5 — 2026-12-19
+
+- Guide view sparse-array crash fixed; 4Kn partition math corrected
+  (lsblk START is always in 512-byte sectors); tool detection checks real
+  label/check/repair binaries; mkfs.exfat no longer passes an invalid
+  flag; image-create output draining is no longer truncated by a short
+  exit grace period; clearing an XFS label uses the documented special
+  value; exit during a read-only check waits for the root tool to end.
+- Note: the 1.0.1 entry below claiming lsblk START is in logical sectors
+  was superseded by the 4Kn correction above.
+
 ## 1.0.4 — 2026-12-19
 
 Fourth supplementary-review hardening (verified findings):

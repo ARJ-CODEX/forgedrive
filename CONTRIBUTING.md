@@ -1,7 +1,7 @@
-# Contributing to DiskForge
+# Contributing to FORGE Drive
 
 Owner: A.R.J  
-Official GitHub: https://github.com/ARJ-CODEX/diskforge
+Official GitHub: https://github.com/ARJ-CODEX/forgedrive
 
 ## Reporting a bug
 

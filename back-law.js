@@ -9,8 +9,9 @@
 
 function isSmokeRun(env = process.env, argv = process.argv) {
   if (argv.includes('--smoke') || argv.includes('--selftest')) return true;
-  return Object.keys(env).some(k =>
-    /(SMOKE|SIMULATE|SELFTEST)/.test(k) && env[k] && env[k] !== '0');
+  // Exact opt-in only: an inherited variable merely containing SMOKE /
+  // SIMULATE / SELFTEST in its name must never bypass Stay/Exit.
+  return env.FORGEDRIVE_SMOKE === '1';
 }
 
 function exitDialogOptions({ appName, dirty = false, running = false, runningWaits = false, detail = '' }) {
@@ -84,18 +85,40 @@ function killChildTree(child, signal = 'SIGTERM') {
    drain in the normal case (where 'close' wins and cancels this), then
    the pipes are destroyed and onSettle runs with the exit code.
    Returns a cancel function to call when the wrapper settles normally. */
-function watchChildExit(child, onSettle, graceMs = 500) {
-  let timer = null;
+function watchChildExit(child, onSettle, graceMs = 500, { waitStreams = [], maxWaitMs = 30000 } = {}) {
+  let timer = null, capTimer = null, exited = false, exitCode = -1, settled = false;
+  const pending = new Set();
+  for (const s of waitStreams) {
+    if (!s || s.readableEnded || s.destroyed || s.closed) continue;
+    pending.add(s);
+    const done = () => { pending.delete(s); maybeSettle(); };
+    if (typeof s.once === 'function') { s.once('end', done); s.once('close', done); }
+    else pending.delete(s);
+  }
+  function settle() {
+    if (settled) return; settled = true;
+    if (timer) clearTimeout(timer); if (capTimer) clearTimeout(capTimer);
+    for (const s of [child.stdout, child.stderr, child.stdin]) {
+      try { if (s && s.destroy) s.destroy(); } catch { /* already closed */ }
+    }
+    onSettle(exitCode);
+  }
+  function maybeSettle() {
+    if (!exited || settled || pending.size) return;
+    // All waited streams drained: buffered output has been delivered.
+    timer = setTimeout(settle, graceMs);
+  }
   const onExit = code => {
-    timer = setTimeout(() => {
-      for (const s of [child.stdout, child.stderr, child.stdin]) {
-        try { if (s && s.destroy) s.destroy(); } catch { /* already closed */ }
-      }
-      onSettle(code == null ? -1 : code);
-    }, graceMs);
+    exited = true; exitCode = code == null ? -1 : code;
+    if (!pending.size) { maybeSettle(); return; }
+    // A slow-draining stream (e.g. image-create stdout writing to a slow
+    // disk) must not be truncated by the short grace period (Qwen M1):
+    // wait for it to end, bounded by maxWaitMs so a grandchild holding
+    // the pipe open still cannot hang settlement forever.
+    capTimer = setTimeout(settle, Math.max(graceMs, maxWaitMs));
   };
   if (child && typeof child.once === 'function') child.once('exit', onExit);
-  return () => { if (timer) clearTimeout(timer); };
+  return () => { settled = true; if (timer) clearTimeout(timer); if (capTimer) clearTimeout(capTimer); };
 }
 
 /* SIGTERM every tracked child, wait (bounded), then SIGKILL survivors and
@@ -133,7 +156,9 @@ function installBackLaw({ app, dialog, ipcMain, appName, getRunning, runningDeta
   let cleanupWaiting = false;
   if (ipcMain && typeof ipcMain.handle === 'function' && !ipcMain.__backLawStateHandler) {
     ipcMain.__backLawStateHandler = true;
-    ipcMain.handle('back-law:state', (_event, state) => {
+    ipcMain.handle('back-law:state', (event, state) => {
+      const url = event && event.senderFrame && event.senderFrame.url;
+      if (!url || !/\/index\.html($|[?#])/.test(url)) return { ok: false };
       rendererState = {
         dirty: !!(state && state.dirty),
         running: !!(state && state.running),
@@ -149,9 +174,9 @@ function installBackLaw({ app, dialog, ipcMain, appName, getRunning, runningDeta
       if (confirmed || isSmokeRun()) return;
       event.preventDefault();
       if (asking) {
-        // A second close click while Exit waits must give feedback, not be
-        // silently swallowed for hours (B7).
-        if (cleanupWaiting && onExitWaitingAgain) {
+        // A second close click while asking/waiting must give feedback, not
+        // be silently swallowed (B7).
+        if (onExitWaitingAgain) {
           try { onExitWaitingAgain(); } catch { /* feedback only */ }
         }
         return;
@@ -164,7 +189,8 @@ function installBackLaw({ app, dialog, ipcMain, appName, getRunning, runningDeta
         const detail = rendererState.detail ||
           (running ? String(runningDetail || '') : '');
         const { response } = await dialog.showMessageBox(win, exitDialogOptions({
-          appName, dirty: rendererState.dirty, running, runningWaits, detail,
+          appName, dirty: rendererState.dirty, running,
+          runningWaits: typeof runningWaits === 'function' ? !!runningWaits() : runningWaits, detail,
         }));
         if (response === 1) {
           if (cleanup) {

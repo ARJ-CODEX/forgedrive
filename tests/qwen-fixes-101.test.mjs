@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const core = require('../core.js');
 const GiB = 1024 ** 3;
 const disk = (children, extra = {}) => core.parseDevices({ blockdevices: [
-  { name: 'sdb', path: '/dev/sdb', size: 64 * GiB, type: 'disk', pttype: 'gpt',
+  { name: 'sdb', path: '/dev/sdb', size: 64 * GiB, type: 'disk', 'log-sec': 512, pttype: 'gpt',
     serial: 'SER1', model: 'USB', rm: true, ro: false, rota: false, children, ...extra }] });
 
 test('C1: lsblk START is sectors, converted to bytes', () => {

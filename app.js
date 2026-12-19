@@ -2,7 +2,7 @@
 /* FORGE Drive renderer by A.R.J. All device text is rendered as text nodes. */
 const api = window.forgeDrive;
 const $ = sel => document.querySelector(sel);
-const state = { view: 'overview', disks: [], tools: {}, busy: false };
+const state = { view: 'overview', disks: [], tools: {}, busy: false, smartBusy: false, exportBusy: false };
 const VIEWS = [
   ['overview', 'Overview', 'Your disks at a glance'],
   ['partitions', 'Partitions', 'Format, label, check, clone, wipe and more'],
@@ -35,7 +35,7 @@ function toast(message) {
 function badge(text, cls) { return h('span', 'badge' + (cls ? ' ' + cls : ''), text); }
 if (api.onProgress) api.onProgress(p => {
   if (!p || !p.message) return;
-  toast(p.message);
+  if (!document.querySelector('.modal-card')) toast(p.message);
   const pt = document.querySelector('#progressText');
   if (pt) pt.textContent = p.message;
 });
@@ -50,8 +50,8 @@ function buildNav() {
     nav.append(b);
   }
 }
-function closeDrawer() { $('#drawer').classList.remove('open'); $('#scrim').hidden = true; }
-$('#menuBtn').addEventListener('click', () => { $('#drawer').classList.add('open'); $('#scrim').hidden = false; });
+function closeDrawer() { $('#drawer').classList.remove('open'); $('#scrim').hidden = true; $('#menuBtn').setAttribute('aria-expanded', 'false'); }
+$('#menuBtn').addEventListener('click', () => { const open = $('#drawer').classList.toggle('open'); $('#scrim').hidden = !open; $('#menuBtn').setAttribute('aria-expanded', String(open)); });
 $('#scrim').addEventListener('click', closeDrawer);
 $('#refreshBtn').addEventListener('click', () => load(true));
 const reduceMotion = $('#reduceMotion');
@@ -60,10 +60,17 @@ document.body.classList.toggle('reduce-motion', reduceMotion.checked);
 reduceMotion.addEventListener('change', () => {
   localStorage.setItem('fd-reduce-motion', reduceMotion.checked ? '1' : '0');
   document.body.classList.toggle('reduce-motion', reduceMotion.checked);
+  const settingsCb = $('#settingsReduceMotion');
+  if (settingsCb) settingsCb.checked = reduceMotion.checked;
 });
 
+let loadSeq = 0;
 async function load(announce) {
-  const [devices, tools] = await Promise.all([api.devices(), api.tools()]);
+  const seq = ++loadSeq;
+  let devices, tools;
+  try { [devices, tools] = await Promise.all([api.devices(), api.tools()]); }
+  catch { if (seq === loadSeq) { toast('Could not read devices.'); render(); } return; }
+  if (seq !== loadSeq) return; // a newer refresh superseded this one
   state.tools = tools || {};
   if (!devices.ok) { toast(devices.error); state.disks = []; }
   else state.disks = devices.disks;
@@ -77,16 +84,17 @@ function partMap(disk) {
   map.setAttribute('aria-label', 'Partition map of ' + disk.path);
   let used = 0;
   for (const p of disk.partitions) {
+    if (p.extended) continue; // container bytes are its logical children; never double-count
     const seg = h('div', 'seg ' + (p.system ? 'sys' : 'data'),
-      p.size / disk.size > 0.09 ? p.name : '');
-    seg.style.width = Math.max(0.4, (p.size / disk.size) * 100) + '%';
+      disk.size > 0 && p.size / disk.size > 0.09 ? p.name : '');
+    seg.style.width = Math.max(0.4, disk.size > 0 ? (p.size / disk.size) * 100 : 0.4) + '%';
     seg.title = `${p.path} · ${human(p.size)} · ${p.fstype || 'no filesystem'}`;
     map.append(seg); used += p.size;
   }
   const free = disk.size - used;
   if (free > disk.size * 0.01) {
-    const seg = h('div', 'seg free', free / disk.size > 0.09 ? 'free' : '');
-    seg.style.width = (free / disk.size) * 100 + '%';
+    const seg = h('div', 'seg free', disk.size > 0 && free / disk.size > 0.09 ? 'free' : '');
+    seg.style.width = (disk.size > 0 ? (free / disk.size) * 100 : 0) + '%';
     seg.title = 'Unallocated · ' + human(free);
     map.append(seg);
   }
@@ -154,16 +162,22 @@ function viewPartitions(root) {
       const actions = h('td');
       const row = h('div', 'row');
       const mountBtn = h('button', 'btn ghost small', p.mounted ? 'Unmount' : 'Mount');
-      mountBtn.disabled = p.system && p.mounted;
+      mountBtn.disabled = p.system || (p.inUse && !p.mounted);
       mountBtn.addEventListener('click', () => requestPlan(p.mounted ? 'unmount' : 'mount', p.path, {}));
       row.append(mountBtn);
       const select = h('select');
       select.setAttribute('aria-label', 'Operation for ' + p.path);
       select.append(new Option('Operation…', ''));
-      for (const [kind, label] of ACTIONS) select.append(new Option(label, kind));
-      select.disabled = p.system || p.mounted;
+      for (const [kind, label] of ACTIONS) {
+        const opt = new Option(label, kind);
+        if (kind === 'repair' && !['ext4', 'xfs', 'vfat'].includes(p.fstype)) opt.disabled = true;
+        if (kind === 'grow' && (p.fstype !== 'ext4' || disk.partitions[disk.partitions.length - 1].path !== p.path)) opt.disabled = true;
+        select.append(opt);
+      }
+      select.disabled = p.system || p.mounted || p.inUse || disk.readOnly || p.readOnly;
       select.title = p.system ? 'System partitions are never modified.'
-        : p.mounted ? 'Unmount this partition first.' : '';
+        : p.mounted ? 'Unmount this partition first.'
+        : p.inUse ? 'Close the encrypted, LVM or RAID volume first.' : '';
       select.addEventListener('change', () => {
         if (select.value) opForm(select.value, p.path, disk, p);
         select.value = '';
@@ -173,7 +187,8 @@ function viewPartitions(root) {
       tr.append(actions);
       table.append(tr);
     }
-    card.append(table);
+    const tableWrap = h('div', 'table-wrap'); tableWrap.append(table);
+    card.append(tableWrap);
     root.append(card);
   }
   if (!state.disks.length) root.append(h('div', 'empty', 'No disks found.'));
@@ -201,11 +216,12 @@ function modal(title) {
   return card;
 }
 function reportExitState() {
-  if (api.reportExitState) api.reportExitState({ dirty: !!document.querySelector('.modal-card'),
+  if (api.reportExitState) api.reportExitState({ dirty: false,
     running: state.busy,
-    detail: state.busy ? 'A disk operation is running. Once a privileged operation has started it cannot be stopped safely, so Exit waits for it to finish before closing.' : '' });
+    detail: state.busy ? 'Work is running. A privileged operation that has started cannot be stopped safely, so Exit waits for it; cancellable work is cancelled first.' : '' });
 }
 function closeModal() {
+  planSeq++;
   $('#modalRoot').replaceChildren();
   const appEl = $('#app');
   if (appEl) { appEl.inert = false; appEl.removeAttribute('aria-hidden'); }
@@ -216,7 +232,7 @@ function closeModal() {
 document.addEventListener('keydown', e => {
   const card = document.querySelector('.modal-card');
   if (!card) return;
-  if (e.key === 'Escape' && !state.busy) { closeModal(); return; }
+  if (e.key === 'Escape') { if (!state.busy) closeModal(); else toast('Work is running; this dialog cannot be closed yet.'); return; }
   if (e.key === 'Tab') {
     const focusable = [...card.querySelectorAll(
       'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')]
@@ -251,8 +267,11 @@ function opForm(kind, devicePath, disk, part) {
   if (kind === 'format') {
     const fs = h('select'); fs.id = 'opFs';
     for (const [value, label] of [['ext4', 'ext4 (Linux)'], ['xfs', 'XFS'], ['btrfs', 'Btrfs'],
-      ['vfat', 'FAT32 (universal)'], ['exfat', 'exFAT (large files, universal)'], ['ntfs', 'NTFS (Windows)']])
-      fs.append(new Option(label, value));
+      ['vfat', 'FAT32 (universal)'], ['exfat', 'exFAT (large files, universal)'], ['ntfs', 'NTFS (Windows)']]) {
+      const opt = new Option(label + (state.tools['mkfs.' + value] === false ? ' (tool missing)' : ''), value);
+      opt.disabled = state.tools['mkfs.' + value] === false;
+      fs.append(opt);
+    }
     const label = h('input'); label.id = 'opLabel'; label.placeholder = 'Optional label';
     card.append(field('Filesystem', fs), field('Label', label));
     opts.collect = () => ({ fstype: fs.value, label: label.value });
@@ -268,7 +287,8 @@ function opForm(kind, devicePath, disk, part) {
   } else if (kind === 'clone') {
     const target = h('select'); target.id = 'opTarget';
     for (const d of state.disks) for (const p of d.partitions) {
-      if (p.path === devicePath || p.system || p.mounted) continue;
+      if (p.path === devicePath || p.system || p.mounted || p.inUse || d.readOnly || p.readOnly) continue;
+      if (part && p.size < part.size) continue;
       target.append(new Option(`${p.path} · ${human(p.size)} · ${p.fstype || 'no filesystem'}`, p.path));
     }
     if (!target.options.length) card.append(h('p', 'sub', 'No eligible target partition (unmounted, non-system) is available.'));
@@ -279,22 +299,30 @@ function opForm(kind, devicePath, disk, part) {
   }
   const row = h('div', 'row');
   const preview = h('button', 'btn', 'Preview operation');
-  preview.addEventListener('click', () =>
-    requestPlan(kind, devicePath, opts.collect ? opts.collect() : {}));
+  if (kind === 'clone' && !(opts.collect && document.querySelector('#opTarget')?.options.length)) preview.disabled = true;
+  preview.addEventListener('click', async () => {
+    if (preview.disabled) return;
+    preview.disabled = true;
+    try { await requestPlan(kind, devicePath, opts.collect ? opts.collect() : {}); }
+    finally { preview.disabled = false; }
+  });
   const cancel = h('button', 'btn ghost', 'Cancel');
   cancel.addEventListener('click', closeModal);
   row.append(preview, cancel);
   card.append(row);
 }
 
+let planSeq = 0;
 async function requestPlan(kind, devicePath, opts) {
+  const seq = ++planSeq;
   let result;
   try { result = await api.plan(kind, devicePath, opts); }
   catch { toast('Could not create a preview. Nothing was changed.'); return; }
+  if (seq !== planSeq) return; // superseded by a newer preview request
   if (!result.ok) { toast(result.error); return; }
   const plan = result.plan;
   const card = modal(plan.title);
-  card.append(h('p', '', plan.detail));
+  card.append(h('p', '', plan.detail), h('p', 'sub', 'This preview expires in 5 minutes and can be used once.'));
   const cmd = h('code', 'cmd', plan.command);
   card.append(cmd);
   let typedInput = null;
@@ -306,7 +334,7 @@ async function requestPlan(kind, devicePath, opts) {
       field('Type ' + plan.typed + ' to confirm', typedInput));
   }
   const progressWrap = h('div'); progressWrap.hidden = true;
-  const bar = h('div', 'progress'); const fill = h('div', 'fill'); bar.append(fill);
+  const bar = h('div', 'progress'); bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', '100'); const fill = h('div', 'fill'); bar.append(fill);
   const progressText = h('p', 'sub', ''); progressText.id = 'progressText';
   progressWrap.append(bar, progressText);
   card.append(progressWrap);
@@ -324,7 +352,7 @@ async function requestPlan(kind, devicePath, opts) {
       toast('Type ' + plan.typed + ' exactly to confirm.'); typedInput.focus(); return;
     }
     previewConsumed = true; // single-use token is consumed by this attempt
-    state.busy = true; reportExitState(); run.disabled = true; cancel.textContent = 'Cancel operation';
+    state.busy = true; reportExitState(); run.disabled = true; if (typedInput) typedInput.disabled = true; cancel.textContent = 'Cancel operation'; cancel.focus();
     progressWrap.hidden = false; progressText.textContent = 'Working… an administrator prompt may appear.';
     fill.style.transform = 'scaleX(0.12)';
     const off = api.onProgress(p => {
@@ -337,17 +365,17 @@ async function requestPlan(kind, devicePath, opts) {
       const res = await api.execute(result.planId, plan.typed ? typedInput.value : null);
       if (res.ok) {
         fill.style.transform = 'scaleX(1)';
-        toast('Done: ' + plan.title + (res.imagePath ? ' → ' + res.imagePath : ''));
+        toast('Done: ' + plan.title + (res.imagePath ? ' → ' + res.imagePath : '') + (res.auditWarning ? ' ' + res.auditWarning : ''));
         closeModal(); load(false);
       } else {
         toast(res.error || 'Operation failed.');
         progressText.textContent = (res.output || res.error || 'Failed.').slice(-800);
-        run.disabled = false; run.textContent = 'Create a new preview'; cancel.textContent = 'Close';
+        run.disabled = false; run.textContent = 'Create a new preview'; cancel.textContent = 'Close'; run.focus();
       }
     } catch {
       toast('Operation failed unexpectedly.');
       progressText.textContent = 'The operation channel failed. Check the audit log before retrying.';
-      run.disabled = false; run.textContent = 'Create a new preview'; cancel.textContent = 'Close';
+      run.disabled = false; run.textContent = 'Create a new preview'; cancel.textContent = 'Close'; run.focus();
     } finally { off(); state.busy = false; reportExitState(); }
   });
   row.append(run, cancel);
@@ -366,10 +394,12 @@ function viewHealth(root) {
     const card = diskCard(disk, false);
     const out = h('div');
     const btn = h('button', 'btn ghost small', 'Read SMART health');
-    btn.disabled = !state.tools.smartctl;
+    btn.disabled = !state.tools.smartctl || state.smartBusy;
     btn.addEventListener('click', async () => {
-      btn.disabled = true; out.replaceChildren(h('div', 'spinner'));
-      const res = await api.smart(disk.path);
+      btn.disabled = true; state.smartBusy = true; out.replaceChildren(h('div', 'spinner'));
+      let res;
+      try { res = await api.smart(disk.path); }
+      catch { out.replaceChildren(h('p', 'sub', 'SMART read failed unexpectedly.')); state.smartBusy = false; btn.disabled = false; return; }
       out.replaceChildren();
       if (!res.ok || !res.smart) out.append(h('p', 'sub', res.error || 'No SMART data.'));
       else {
@@ -379,8 +409,8 @@ function viewHealth(root) {
         if (s.temp != null) badges.append(badge(s.temp + ' °C'));
         if (s.hours != null) badges.append(badge(s.hours.toLocaleString() + ' power-on hours'));
         if (s.cycles != null) badges.append(badge(s.cycles.toLocaleString() + ' power cycles'));
-        if (s.nvme) badges.append(badge('NVMe wear ' + s.nvme.percentageUsed + '%'),
-          badge('Media errors ' + s.nvme.mediaErrors));
+        if (s.nvme) badges.append(badge('NVMe wear ' + (s.nvme.percentageUsed ?? '—') + '%'),
+          badge('Media errors ' + (s.nvme.mediaErrors ?? '—')));
         out.append(badges);
         if (s.messages && s.messages.length)
           out.append(h('p', 'sub', s.messages.join(' ')));
@@ -394,7 +424,7 @@ function viewHealth(root) {
           out.append(table);
         }
       }
-      btn.disabled = false;
+      state.smartBusy = false; btn.disabled = false;
     });
     card.append(btn, out);
     grid.append(card);
@@ -409,9 +439,15 @@ function viewBenchmark(root) {
       'Reads may come from the page cache, so treat the numbers as a rough guide, not a lab result.'));
   const out = h('div');
   const btn = h('button', 'btn', 'Run benchmark');
+  btn.disabled = state.busy;
   btn.addEventListener('click', async () => {
-    btn.disabled = true; out.replaceChildren(h('div', 'spinner'));
-    const res = await api.benchmark();
+    if (state.busy) return;
+    btn.disabled = true; state.busy = true; reportExitState();
+    out.replaceChildren(h('div', 'spinner'));
+    let res;
+    try { res = await api.benchmark(); }
+    catch { res = { ok: false, error: 'Benchmark failed unexpectedly.' }; }
+    state.busy = false; reportExitState();
     out.replaceChildren();
     if (res.ok) {
       const badges = h('div');
@@ -426,7 +462,8 @@ function viewBenchmark(root) {
 }
 
 async function viewHistory(root) {
-  const entries = await api.audit();
+  let entries; try { entries = await api.audit(); } catch { root.append(h('div', 'empty', 'Could not read the audit log.')); return; }
+  if (!root.isConnected || state.view !== 'history') return;
   if (!entries.length) { root.append(h('div', 'empty', 'No operations executed yet.')); return; }
   const card = h('article', 'card');
   const table = h('table');
@@ -457,7 +494,7 @@ function viewSettings(root) {
   card.append(h('h3', '', 'Settings & support'));
   const motion = h('label', 'switch-row');
   motion.append(h('span', '', 'Reduce motion'));
-  const cb = h('input'); cb.type = 'checkbox'; cb.checked = reduceMotion.checked;
+  const cb = h('input'); cb.type = 'checkbox'; cb.id = 'settingsReduceMotion'; cb.checked = reduceMotion.checked;
   cb.addEventListener('change', () => { reduceMotion.checked = cb.checked;
     reduceMotion.dispatchEvent(new Event('change')); });
   motion.append(cb);
@@ -465,12 +502,12 @@ function viewSettings(root) {
   const row = h('div', 'row');
   const exportBtn = h('button', 'btn ghost', 'Export report (JSON)');
   exportBtn.addEventListener('click', async () => {
-    exportBtn.disabled = true;
+    if (state.exportBusy) return; state.exportBusy = true; exportBtn.disabled = true;
     try {
       const res = await api.exportReport();
       toast(res.ok ? 'Report written to ' + res.file : (res.error || 'Export failed.'));
     } catch { toast('Export failed unexpectedly.'); }
-    finally { exportBtn.disabled = false; }
+    finally { state.exportBusy = false; exportBtn.disabled = false; }
   });
   const imagesBtn = h('button', 'btn ghost', 'Open images folder');
   imagesBtn.addEventListener('click', async () => {

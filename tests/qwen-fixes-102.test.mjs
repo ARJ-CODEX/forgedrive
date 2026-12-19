@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const core = require('../core.js');
 const GiB = 1024 ** 3;
 const disk = (children, extra = {}) => core.parseDevices({ blockdevices: [
-  { name: 'sdb', path: '/dev/sdb', size: 64 * GiB, type: 'disk', pttype: 'gpt',
+  { name: 'sdb', path: '/dev/sdb', size: 64 * GiB, type: 'disk', 'log-sec': 512, pttype: 'gpt',
     serial: 'SER1', model: 'USB', rm: true, ro: false, rota: false, children, ...extra }] });
 const part = (extra = {}) => ({ name: 'sdb1', path: '/dev/sdb1', size: 32 * GiB,
   start: 2048, type: 'part', fstype: 'ext4', mountpoints: [null], ...extra });
@@ -76,7 +76,7 @@ test('C7/C8/R: main-process guards (timeout policy, busy order, single instance)
   // C7: no fixed 600s timer kill; fs-modifying kinds have no timeout
   assert.ok(!main.includes('timeoutMs: 600000'));
   assert.match(main, /function timeoutForKind/);
-  assert.match(main, /\['format', 'check', 'repair'\][\s\S]{0,40}return null/);
+  assert.match(main, /\['format', 'repair'\][\s\S]{0,40}return null/);
   assert.match(main, /killChildTree\(child, 'SIGTERM'\)/);
   assert.match(main, /stalled with no progress/);
   // C8: busy set before first await in fd:execute and fd:benchmark

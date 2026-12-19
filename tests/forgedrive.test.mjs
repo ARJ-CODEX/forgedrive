@@ -11,12 +11,12 @@ const GiB = 1024 ** 3;
 
 function fixture() {
   return core.parseDevices({ blockdevices: [
-    { name: 'sda', path: '/dev/sda', size: 500 * GiB, type: 'disk', pttype: 'gpt', model: 'SYS SSD', tran: 'sata', rm: false, ro: false, rota: false,
+    { name: 'sda', path: '/dev/sda', size: 500 * GiB, type: 'disk', 'log-sec': 512, pttype: 'gpt', model: 'SYS SSD', tran: 'sata', rm: false, ro: false, rota: false,
       children: [
         { name: 'sda1', path: '/dev/sda1', size: 1 * GiB, start: 2048, type: 'part', fstype: 'vfat', label: 'EFI', mountpoints: ['/boot/efi'] },
         { name: 'sda2', path: '/dev/sda2', size: 499 * GiB, start: 2097152, type: 'part', fstype: 'ext4', label: 'root', mountpoints: ['/'] },
       ] },
-    { name: 'sdb', path: '/dev/sdb', size: 64 * GiB, type: 'disk', pttype: 'gpt', model: 'USB Stick', tran: 'usb', rm: true, ro: false, rota: false,
+    { name: 'sdb', path: '/dev/sdb', size: 64 * GiB, type: 'disk', 'log-sec': 512, pttype: 'gpt', model: 'USB Stick', tran: 'usb', rm: true, ro: false, rota: false,
       children: [
         { name: 'sdb1', path: '/dev/sdb1', size: 32 * GiB, start: 2048, type: 'part', fstype: 'exfat', label: 'DATA', mountpoints: [null] },
         { name: 'sdb2', path: '/dev/sdb2', size: 16 * GiB, start: 67108864, type: 'part', fstype: 'ext4', label: '', mountpoints: ['/media/user/X'] },
@@ -68,6 +68,8 @@ test('wipe, delete, image plans; system disk table protected', () => {
   const wipe = core.buildPlan(disks, 'wipe', '/dev/sdb1', {});
   assert.equal(wipe.plan.argv[0], 'dd');
   assert.ok(wipe.plan.argv.includes('of=/dev/sdb1'));
+  assert.equal(core.buildPlan(disks, 'delete', '/dev/sdb1', {}).ok, false); // sibling mounted
+  disks[1].partitions[1].mounted = false; disks[1].partitions[1].mounts = [];
   const del = core.buildPlan(disks, 'delete', '/dev/sdb1', {});
   assert.deepEqual(del.plan.argv, ['sfdisk', '--delete', '/dev/sdb', '1']);
   const img = core.buildPlan(disks, 'image-create', '/dev/sdb1', {});

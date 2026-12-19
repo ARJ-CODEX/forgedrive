@@ -19,8 +19,9 @@ Features that competing partition tools often charge for are free here.
   free space; delete a partition; mount and unmount via `udisksctl`.
 - **Images and cloning** — byte-for-byte partition image into
   `~/FORGEDriveImages` with a SHA-256 checksum file, restore an image onto a
-  partition, and clone one partition directly onto another, with progress
-  and cancellation.
+  partition, and clone one partition directly onto another, with live
+  progress. Cancellation is honoured before the privileged step
+  starts; once a privileged operation has started it must finish.
 - **Secure wipe** — overwrite every byte of a partition with zeros and
   flush to disk.
 - **Drive health** — SMART status, temperature, power-on hours, cycles,
@@ -40,8 +41,10 @@ expire after five minutes, and the device is re-validated against fresh
 partitions and the system disk's partition table are never modified.
 Privileged steps run through the standard polkit prompt (`pkexec`).
 Missing filesystem tools disable only that filesystem; results are never
-faked. Closing the window asks Stay / Exit first, and running work is
-stopped cleanly with its whole process group.
+faked. Closing the window asks Stay / Exit first. Exit during a privileged
+operation is queued: the app shows that it is waiting and closes only after
+the operation finishes, because stopping an administrator tool mid-write
+could corrupt a filesystem or leave a target partially written.
 
 ## Install
 
@@ -49,7 +52,8 @@ Download the AppImage or .deb from the official GitHub release, verify it
 against `SHA256SUMS`, then run the AppImage or install the .deb. Builds are
 unsigned. Optional system tools: `smartmontools` for SMART health,
 `dosfstools`, `exfatprogs`, `ntfs-3g`, `xfsprogs` and `btrfs-progs` for the
-matching filesystems.
+matching filesystems. `parted` (for `partprobe`) is recommended so the
+kernel partition table can be refreshed after create, delete and grow.
 
 ## Support and Pro
 

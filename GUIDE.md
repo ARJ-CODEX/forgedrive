@@ -8,7 +8,7 @@ FORGE Drive manages Linux disks and partitions: format, label, filesystem check 
 
 ## Safety model
 
-Every operation starts as a preview showing the exact command that will run. Destructive operations (format, wipe, delete, restore, clone) also require typing the partition name, for example sda1. Previews are single-use and expire after five minutes, and the device is re-checked against fresh state immediately before anything runs. System partitions and mounted partitions can never be modified, and the partition table of the system disk is never changed. Privileged steps run through the standard polkit administrator prompt (pkexec); no shell is used anywhere.
+Every operation starts as a preview showing the exact command that will run. Destructive operations (format, wipe, delete, restore, clone, repair and create) also require typing the partition or disk name, for example sda1. Previews are single-use and expire after five minutes, and the device is re-checked against fresh state immediately before anything runs. System partitions and mounted partitions can never be modified, and the partition table of the system disk is never changed. Privileged steps run through the standard polkit administrator prompt (pkexec); no shell is used anywhere.
 
 ## Before you start
 
@@ -49,3 +49,5 @@ All features in this release are free. A sponsor and Pro path is prepared in the
 ## Troubleshooting
 
 If an operation is refused, read the message: mounted and system partitions, missing tools, expired previews and changed devices are the common causes. If the administrator prompt does not appear, check that polkit is running in your desktop session. If SMART data is unavailable for a USB drive, the bridge may not pass SMART commands; this is a hardware limit, not an app error. Verified bug reporters may opt in to be credited by name and GitHub profile as development contributors; A.R.J remains the owner.
+
+The `parted` package provides `partprobe`, recommended so the kernel partition table can be refreshed after create, delete and grow.

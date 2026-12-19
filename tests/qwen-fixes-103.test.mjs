@@ -7,7 +7,7 @@ const core = require('../core.js');
 const { installBackLaw } = require('../back-law.js');
 const GiB = 1024 ** 3;
 const disk = (children, extra = {}) => core.parseDevices({ blockdevices: [
-  { name: 'sdb', path: '/dev/sdb', size: 64 * GiB, type: 'disk', pttype: 'gpt',
+  { name: 'sdb', path: '/dev/sdb', size: 64 * GiB, type: 'disk', 'log-sec': 512, pttype: 'gpt', 'log-sec': 512,
     serial: 'SER1', model: 'USB', rm: true, ro: false, rota: false, children, ...extra }] });
 const part = (extra = {}) => ({ name: 'sdb1', path: '/dev/sdb1', size: 32 * GiB,
   start: 2048, type: 'part', fstype: 'ext4', uuid: 'UUID-1', mountpoints: [null], ...extra });

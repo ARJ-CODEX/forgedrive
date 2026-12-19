@@ -8,7 +8,7 @@ const { installBackLaw, exitDialogOptions } = require('../back-law.js');
 const GiB = 1024 ** 3;
 const read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const disks = () => core.parseDevices({ blockdevices: [
-  { name: 'sdb', path: '/dev/sdb', size: 64 * GiB, type: 'disk', pttype: 'gpt',
+  { name: 'sdb', path: '/dev/sdb', size: 64 * GiB, type: 'disk', 'log-sec': 512, pttype: 'gpt',
     serial: 'SER1', model: 'USB', rm: true, ro: false, rota: false,
     children: [{ name: 'sdb1', path: '/dev/sdb1', size: 32 * GiB, start: 2048,
       type: 'part', fstype: 'ext4', uuid: 'UUID-1', mountpoints: [null] }] }] });
@@ -58,7 +58,7 @@ test('B4: exit dialog says wait, never wait-and-stop', () => {
   assert.match(o.detail, /will wait/);
   assert.match(o.detail, /will not be stopped/);
   assert.ok(!/will stop the running operation/.test(o.detail));
-  assert.match(read('main.js'), /runningWaits: true/);
+  assert.match(read('main.js'), /runningWaits: \(\) => activePrivilegedSpawned/);
 });
 
 test('B5: failed preview button creates a fresh preview', () => {

@@ -1,7 +1,7 @@
 # Development contributors
 
 Owner: A.R.J  
-Official GitHub: https://github.com/ARJ-CODEX/diskforge
+Official GitHub: https://github.com/ARJ-CODEX/forgedrive
 
 Verified bug reporters who explicitly opt in may be credited here by chosen display name and GitHub profile. No one is listed without verification and consent.
 

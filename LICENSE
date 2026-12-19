@@ -3,5 +3,26 @@ A.R.J Proprietary License
 Copyright (c) A.R.J. All rights reserved.
 
 This software and its source code are the proprietary property of A.R.J.
-No part of this software may be used, copied, modified, merged, published,
-distributed, sublicensed, or sold without prior written permission from A.R.J.
+
+End-user grant: you may download, install and run an unmodified official
+FORGE Drive release from the official A.R.J GitHub account on computers you
+own or control, and make the copies reasonably needed to install it and to
+keep a personal backup of the installer.
+
+No other rights are granted. Without prior written permission from A.R.J you
+may not copy (except as above), modify, merge, publish, distribute,
+sublicense, sell, rent, reverse engineer except where applicable law permits
+it despite this restriction, or use the source code or artwork in another
+product. Verified bug reporters may be credited as development contributors
+only with verification and explicit consent; credit transfers no ownership
+or licensing rights.
+
+DISK OPERATIONS ARE DESTRUCTIVE. Format, wipe, delete, clone and restore
+permanently destroy data on the target. Back up important data first and
+verify the target partition before confirming.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE AND NON-INFRINGEMENT. TO THE MAXIMUM EXTENT PERMITTED BY LAW, A.R.J
+IS NOT LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING DATA
+LOSS, ARISING FROM USE OF THE SOFTWARE.
