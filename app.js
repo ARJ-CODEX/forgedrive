@@ -522,8 +522,10 @@ function viewSettings(root) {
   card.append(row);
   card.append(h('div', 'notice',
     'All features in this release are free — including format, clone, imaging, wipe and grow, ' +
-    'which competing tools often charge for. A sponsor and Pro path is prepared; public payment ' +
-    'details will be added by the owner A.R.J when available. No checkout is faked.'));
+    'which competing tools often charge for. Pro cannot be bought yet and no checkout is faked. ' +
+    'To support A.R.J voluntarily, tap the coffee icon in the menu or footer — it opens the ' +
+    'official donate page (arj-donate.pages.dev). Never send payment to any other page or ' +
+    'address claiming to represent FORGE Drive or A.R.J.'));
   const toolsCard = h('article', 'card');
   toolsCard.style.marginTop = '16px';
   toolsCard.append(h('h3', '', 'System tools'));

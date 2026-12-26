@@ -1,6 +1,6 @@
 {
   "name": "forgedrive",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "private": true,
   "description": "FORGE Drive by A.R.J: Linux disk and partition manager with preview-first format, label, check and repair, grow, create and delete partitions, partition cloning, disk images with SHA-256, secure wipe, SMART health, mount control, benchmark, audit log and report export. Competitor paid features free.",
   "homepage": "https://github.com/ARJ-CODEX/forgedrive",
@@ -36,7 +36,9 @@
       "icon-192.png",
       "icon-512.png",
       "LICENSE",
-      "GUIDE.md"
+      "GUIDE.md",
+      "arj-home.webp",
+      "arj-donate.webp"
     ],
     "linux": {
       "target": [

@@ -1,3 +1,16 @@
+# FORGE Drive 1.0.6 — Release Notes
+
+Release date: December 26, 2026
+Owner and author: A.R.J
+
+A.R.J link icons updated: the GitHub, apps home, and coffee donate icons in the menu and footer use the current A.R.J artwork. To support A.R.J voluntarily, use the coffee icon in the app or the official donate page: https://arj-donate.pages.dev. The free version is complete.
+
+Assets: `FORGE-Drive-1.0.6-linux-x86_64.AppImage`,
+`FORGE-Drive-1.0.6-linux-amd64.deb`, and `SHA256SUMS`. Builds are
+**unsigned**; verify the checksums before running.
+
+---
+
 # FORGE Drive 1.0.5 — Release Notes
 
 Release date: December 19, 2026

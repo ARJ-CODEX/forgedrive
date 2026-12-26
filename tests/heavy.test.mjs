@@ -108,7 +108,7 @@ test('main process: single-use token, expiry, typed check, busy guard present', 
   assert.match(main, /randomBytes\(16\)/);
   assert.match(main, /if \(busy \|\| smartRunning\)/);
   assert.match(main, /core\.revalidate/);
-  assert.ok(!/shell\.openExternal/.test(main));
+  assert.match(main, /\['https:\/\/github\.com\/ARJ-CODEX', 'https:\/\/arj-apps\.pages\.dev', 'https:\/\/arj-donate\.pages\.dev'\]\.includes\(url\)\) shell\.openExternal\(url\)/); assert.equal((main.match(/shell\.openExternal/g)||[]).length, 1);
 });
 
 test('icon masks: artwork inside circle/squircle, small sizes legible pixels', async () => {

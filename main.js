@@ -393,7 +393,11 @@ function createWindow() {
       contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.setMenuBarVisibility(false);
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    // A.R.J link icons open in the system browser; nothing else may.
+    if (['https://github.com/ARJ-CODEX', 'https://arj-apps.pages.dev', 'https://arj-donate.pages.dev'].includes(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
   win.webContents.on('will-navigate', (e, url) => {
     const indexUrl = require('url').pathToFileURL(path.join(__dirname, 'index.html')).href;
     if (url !== indexUrl) e.preventDefault();

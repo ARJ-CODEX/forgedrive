@@ -132,3 +132,59 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .modal-card{will-change:transform,opacity}
 body.reduce-motion #content{scroll-behavior:auto}
 @media (prefers-reduced-motion:reduce){#content{scroll-behavior:auto}}
+
+/* A.R.J links: GitHub, apps home, donate */
+.arj-links{display:flex;align-items:center;justify-content:center;gap:14px}
+.arj-links a{width:46px;height:46px;flex:none;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#f6d365;background:linear-gradient(160deg,#23232f,#101016);border:1px solid rgba(232,183,58,.55);box-shadow:0 8px 20px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,240,190,.28);transition:transform .18s ease,border-color .18s}
+.arj-links a:hover{transform:translateY(-2px) scale(1.04);border-color:#e01e2b}
+.arj-links a:active{transform:scale(.93)}
+.arj-links svg{width:25px;height:25px;fill:currentColor}
+.arj-links img{width:100%;height:100%;object-fit:cover;display:block}
+.drawer-foot .arj-links{margin:14px 0 2px}
+.arj-footer{position:fixed;left:0;right:0;bottom:0;z-index:29;transform:none;width:auto;max-width:none;margin:0;padding:8px 12px max(8px,env(safe-area-inset-bottom,0px));border:none;border-top:1px solid rgba(232,183,58,.35);border-radius:0;background:var(--panel);box-shadow:none;box-sizing:border-box}
+@media(prefers-reduced-motion:reduce){.arj-links a{transition:none;}}
+.arj-copy{margin:5px 0 0;text-align:center;color:var(--muted);font-size:11px;letter-spacing:.4px}
+/* Reserved bottom strip: the pill lives in space no scroller enters,
+   so it can never cover text/cards/controls at any scroll position
+   (scroll-end padding alone was not enough). #app (sidebar + main)
+   ends above the strip; #content scrolls inside main; the mobile
+   drawer also ends above the strip. */
+:root{--arj-strip:calc(max(14px,env(safe-area-inset-bottom)) + 94px)}
+#app{height:calc(100dvh - var(--arj-strip))}
+#content{padding-bottom:28px}
+#nav{flex:1 1 auto;min-height:0}
+.drawer-foot{flex:none}
+#toast{bottom:calc(var(--arj-strip) + 10px)}
+@media (max-width:900px){#drawer{bottom:var(--arj-strip)}}
+
+/* One-set law: the sidebar is always open above 900px, so there the
+   sidebar footer icons + © A.R.J are the only set: the bottom pill is
+   removed and its reserved strip is reclaimed (#app takes the full
+   height, toast returns to its plain offset). At/below 900px the
+   sidebar is a closed drawer and the pill shows instead; opening the
+   drawer hides the pill so the two sets are never visible together. */
+@media (min-width:901px){
+  .arj-footer{display:none}
+  :root{--arj-strip:0px}
+  #toast{bottom:26px}
+}
+body:has(#drawer.open) .arj-footer{visibility:hidden}
+
+/* Attached bottom bar (2026-12-26, user law: no floating pill). The
+   footer is a full-width bar flush with the bottom edge: panel
+   background, top border only, no radius, no shadow, no margin/gap.
+   --arj-bar is its exact height (8px pad + 46px icons + 5px + 14px
+   copy line + bottom pad incl. safe area + 1px border), and the
+   reserved strip equals it, so the content scroller ends exactly at
+   the bar's top border and nothing can slide under or cover it. */
+:root{--arj-bar:calc(74px + max(8px,env(safe-area-inset-bottom,0px)))}
+.arj-footer .arj-copy{line-height:14px}
+
+:root{--arj-strip:var(--arj-bar)}
+@media (min-width:901px){:root{--arj-strip:0px}.arj-footer{display:none}}
+body:has(#modalRoot:not(:empty)) .arj-footer{visibility:hidden}
+
+/* always-open menu = menu-only all states (2026-12-26): sidebar always open on desktop, so no bottom bar in any state; strip reclaimed */
+:root{--arj-strip:0px}
+.arj-footer{display:none}
+#toast{bottom:calc(16px + env(safe-area-inset-bottom,0px))}

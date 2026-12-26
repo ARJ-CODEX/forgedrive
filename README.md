@@ -1,6 +1,6 @@
 # FORGE Drive
 
-FORGE brand. Owner and author: A.R.J. Official GitHub: https://github.com/ARJ-CODEX
+FORGE brand. Owner and author: A.R.J. Version: 1.0.6. Repository: https://github.com/ARJ-CODEX/forgedrive
 
 Linux disk and partition manager by A.R.J. A native desktop application
 (AppImage and .deb) with an animated partition map, preview-first partition
@@ -57,10 +57,11 @@ kernel partition table can be refreshed after create, delete and grow.
 
 ## Support and Pro
 
-All features in this release are free. A sponsor and Pro path is prepared
-in the architecture; public payment details will be added by the owner
-A.R.J when available. No checkout is faked and no feature is locked behind
-a placeholder.
+All features in this release are free. Pro cannot be bought yet, no
+checkout is faked, and no feature is locked behind a placeholder. To
+support A.R.J voluntarily, use the coffee icon in the app or the official
+donate page (https://arj-donate.pages.dev). Never send payment to any
+other page or address claiming to represent FORGE Drive or A.R.J.
 
 ## License
 

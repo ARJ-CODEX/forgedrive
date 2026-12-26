@@ -1,6 +1,6 @@
 # FORGE Drive — User Guide
 
-Owner and author: A.R.J. Official GitHub: https://github.com/ARJ-CODEX
+Owner and author: A.R.J. Version: 1.0.6. Repository: https://github.com/ARJ-CODEX/forgedrive
 
 ## What FORGE Drive does
 
@@ -44,7 +44,7 @@ Every executed operation is recorded in a local audit log (History view). Export
 
 ## Support and Pro
 
-All features in this release are free. A sponsor and Pro path is prepared in the architecture; public payment details will be added by the owner A.R.J when available. No checkout is faked and no feature is locked behind a placeholder.
+All features in this release are free. Pro cannot be bought yet, no checkout is faked, and no feature is locked behind a placeholder. To support A.R.J voluntarily, tap the coffee icon in the menu or footer — it opens the official donate page (arj-donate.pages.dev). Never send payment to any other page or address claiming to represent FORGE Drive or A.R.J.
 
 ## Troubleshooting
 

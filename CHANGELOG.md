@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.6 — 2026-12-26
+
+- A.R.J link icons updated: the GitHub, apps home (`arj-home.webp`), and
+  coffee donate (`arj-donate.webp`) icons in the menu and footer use the
+  current A.R.J artwork.
+
 ## 1.0.5 — 2026-12-19
 
 - Guide view sparse-array crash fixed; 4Kn partition math corrected
